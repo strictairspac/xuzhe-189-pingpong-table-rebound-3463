@@ -30,7 +30,7 @@ export const fields: Field[] = [
   }
 ]
 
-export const seedRecords: Item[] = [
+const originalRecords: Item[] = [
   {
     "id": "189-1",
     "name": "松木桌橙球",
@@ -98,3 +98,18 @@ export const seedRecords: Item[] = [
     }
   }
 ]
+
+// 本批共 600 对：除 6 对原始配对卡外，其余 594 对统一为 30 / 22.5 / 16.9 cm。
+const batchTotal = 600
+const batchRecords: Item[] = Array.from({ length: batchTotal - originalRecords.length }, (_, index) => {
+  const ordinal = index + 1
+  return {
+    id: '189-b' + ordinal,
+    name: '批次配对 ' + String(ordinal).padStart(3, '0'),
+    group: '批次配对',
+    note: '同高度释放的批次配对。',
+    values: { release: 30, first: 22.5, second: 16.9 },
+  }
+})
+
+export const seedRecords: Item[] = [...originalRecords, ...batchRecords]

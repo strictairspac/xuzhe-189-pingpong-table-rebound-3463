@@ -15,5 +15,29 @@ export type Parameters = Record<string, InputValue>
 
 export type Role = 'operator' | 'reviewer' | 'reader'
 export type Snapshot = { id: string; at: string; scenario: string; parameters: Parameters; inputs: string[]; result: Result }
-export type Handoff = { runId: string; at: string; note: string }
+export type RetestSlot = 'current' | 'next'
+export type RetestEntry = {
+  itemId: string
+  name: string
+  group: string
+  slot: RetestSlot
+  reason: string
+  rationale: string
+  reading: { release: number; first: number; second: number }
+}
+export type RetestSheet = {
+  runId: string
+  scenario: string
+  parameters: Parameters
+  baselineCount: number
+  baselineNeedsRetest: number
+  currentNeedsRetest: number
+  entries: RetestEntry[]
+}
+export type Handoff = {
+  runId: string
+  at: string
+  note: string
+  sheet?: RetestSheet
+}
 export type State = { items: Item[]; runs: Snapshot[]; handoffs: Handoff[]; role: Role }

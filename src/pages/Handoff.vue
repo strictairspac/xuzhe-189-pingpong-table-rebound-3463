@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { exportHandoff } from '../core/exports'
 import { meta, rowTime } from '../core/workspace'
 import { useWorkspace, workspace } from '../store'
+import { slotLabels } from '../domain/retest'
 import ResultPanel from '../components/ResultPanel.vue'
 import SectionHead from '../components/SectionHead.vue'
 
@@ -12,6 +13,9 @@ const note = ref('')
 const error = ref('')
 const run = computed(() => app.state.runs.find(row => row.id === selected.value) ?? app.state.runs[0])
 const signed = computed(() => app.state.handoffs.find(item => item.runId === run.value?.id))
+const sheet = computed(() => signed.value?.sheet)
+const currentEntries = computed(() => sheet.value?.entries.filter(entry => entry.slot === 'current') ?? [])
+const nextEntries = computed(() => sheet.value?.entries.filter(entry => entry.slot === 'next') ?? [])
 function choose(id: string) {
   selected.value = id
   note.value = ''
@@ -31,14 +35,50 @@ function choose(id: string) {
         </div></section>
         <section class="panel">
           <div class="actions"><h2>交接凭证</h2><StatusPill :tone="signed ? 'good' : 'neutral'">{{ signed ? '已签发' : '待签发' }}</StatusPill></div>
-          <p v-if="signed" class="signed-note">{{ signed.note }}<br /><small>{{ rowTime(signed.at) }}</small></p>
+          <p v-if="signed" class="signed-note">
+            <span class="note-tag">唯一生效机位说明</span>{{ signed.note }}<br /><small>{{ rowTime(signed.at) }}</small>
+          </p>
           <label v-else class="field"><span>交接说明</span><textarea v-model="note" rows="3" :disabled="app.state.role !== 'reviewer'" /></label>
           <div class="actions action-row">
             <AppButton v-if="!signed" primary :disabled="app.state.role !== 'reviewer'" @click="error = workspace.sign(run.id, note)">{{ meta.handoff }}</AppButton>
             <AppButton :disabled="!signed || app.state.role === 'reader'" @click="exportHandoff(run, signed)">导出凭证</AppButton>
           </div>
           <p v-if="error" class="feedback" role="alert">{{ error }}</p>
-          <p v-if="!signed && app.state.role !== 'reviewer'">请切换到复核员签发。</p>
+          <p v-if="!signed && app.state.role !== 'reviewer'">请切换到复核员后签发。</p>
+        </section>
+
+        <section v-if="sheet" class="panel retest-sheet" data-testid="retest-sheet">
+          <div class="actions">
+            <h2>复拍单</h2>
+            <StatusPill tone="good">{{ sheet.currentNeedsRetest }} 对待复拍 · 沿用「{{ sheet.scenario }}」选样与判读</StatusPill>
+          </div>
+          <p class="sheet-summary">
+            原演算待复拍 <strong>{{ sheet.baselineNeedsRetest }} / {{ sheet.baselineCount }}</strong> 对（原演算结论保留不改）；
+            以签发前已保存的读数按同一判读条件复核，当前待复拍 <strong>{{ sheet.currentNeedsRetest }}</strong> 对。
+            今日只剩一次拍摄容量，按"先保今日全班比较、再保下节示范"安排两个时段。
+          </p>
+
+          <div class="retest-group">
+            <h3><StatusPill tone="warn">{{ slotLabels.current }}</StatusPill> 东门/西门机位即刻可拍</h3>
+            <article v-for="entry in currentEntries" :key="entry.itemId" class="retest-entry" data-slot="current">
+              <div class="actions"><strong>{{ entry.name }}</strong><small>{{ entry.group }} · {{ entry.itemId }}</small></div>
+              <p>{{ entry.reason }}</p>
+              <p class="rationale">安排理由：{{ entry.rationale }}</p>
+              <p class="reading">签发前已保存读数（释放/第一跳/第二跳）：{{ entry.reading.release }} / {{ entry.reading.first }} / {{ entry.reading.second }} cm</p>
+            </article>
+            <p v-if="!currentEntries.length" class="empty">本时段暂无安排。</p>
+          </div>
+
+          <div class="retest-group">
+            <h3><StatusPill tone="neutral">{{ slotLabels.next }}</StatusPill> 下节课开课前补拍</h3>
+            <article v-for="entry in nextEntries" :key="entry.itemId" class="retest-entry" data-slot="next">
+              <div class="actions"><strong>{{ entry.name }}</strong><small>{{ entry.group }} · {{ entry.itemId }}</small></div>
+              <p>{{ entry.reason }}</p>
+              <p class="rationale">安排理由：{{ entry.rationale }}</p>
+              <p class="reading">签发前已保存读数（释放/第一跳/第二跳）：{{ entry.reading.release }} / {{ entry.reading.first }} / {{ entry.reading.second }} cm</p>
+            </article>
+            <p v-if="!nextEntries.length" class="empty">本时段暂无安排。</p>
+          </div>
         </section>
       </div>
       <ResultPanel :result="run.result" />

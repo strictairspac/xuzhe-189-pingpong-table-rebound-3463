@@ -3,25 +3,40 @@ import type { Item, Parameters, Result } from '../core/types'
 const decimal = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 })
 const format = (value: number) => decimal.format(value)
 
+export type ItemJudgement =
+  | { possible: false; reason: string; result: null }
+  | {
+      possible: true
+      reason: string
+      result: { firstRatio: number; secondRatio: number; difference: number; coefficient: number }
+    }
+
+export function judgeItem(item: Item, parameters: Parameters): ItemJudgement {
+  const lower = Number(parameters.lower)
+  const upper = Number(parameters.upper)
+  const spread = Number(parameters.spread)
+  const release = Number(item.values.release)
+  const first = Number(item.values.first)
+  const second = Number(item.values.second)
+  const possible = 0 < second && second < first && first < release
+  if (!possible) return { possible: false, reason: '需要正值且严格递减的三个高度。', result: null }
+  const firstRatio = Math.sqrt(first / release)
+  const secondRatio = Math.sqrt(second / first)
+  const coefficient = Math.sqrt(firstRatio * secondRatio)
+  const difference = Math.abs(firstRatio - secondRatio)
+  const reason = difference > spread ? '两次恢复系数相差较大，复拍并重读峰值。'
+    : coefficient < lower || coefficient > upper ? '配对系数超出本轮验收范围。' : ''
+  return { possible: true, reason, result: { firstRatio, secondRatio, difference, coefficient } }
+}
+
 export function evaluate(items: Item[], parameters: Parameters): Result {
   const lower = Number(parameters.lower)
   const upper = Number(parameters.upper)
   const spread = Number(parameters.spread)
   const validRange = lower <= upper
   const rows = items.map(item => {
-    const release = Number(item.values.release)
-    const first = Number(item.values.first)
-    const second = Number(item.values.second)
-    const possible = 0 < second && second < first && first < release
-    if (!possible) return { item, reason: '需要正值且严格递减的三个高度。', result: null }
-    const firstRatio = Math.sqrt(first / release)
-    const secondRatio = Math.sqrt(second / first)
-    const coefficient = Math.sqrt(firstRatio * secondRatio)
-    const difference = Math.abs(firstRatio - secondRatio)
-    const results = { firstRatio, secondRatio, difference, coefficient }
-    const reason = difference > spread ? '两次恢复系数相差较大，复拍并重读峰值。'
-      : coefficient < lower || coefficient > upper ? '配对系数超出本轮验收范围。' : ''
-    return { item, reason, result: results }
+    const judged = judgeItem(item, parameters)
+    return { item, reason: judged.reason, result: judged.result }
   })
   const needsRetest = rows.filter(row => row.reason).length
   const observed = rows.flatMap(row => row.result ? [row.result] : [])
